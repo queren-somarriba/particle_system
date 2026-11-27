@@ -1,7 +1,7 @@
 NAME		= particle_system
 CC			= c++
 
-DEBUG		= 0
+DEBUG		= 1
 
 OPENCL_ROOT	?= $(HOME)/.local/opencl
 
@@ -12,10 +12,10 @@ ORANGE		= \033[1;33m
 RESET		= \033[0m
 
 ifeq ($(DEBUG), 1)
-	CXXFLAGS	= -Wall -Wextra -Werror -g -fno-omit-frame-pointer
+	CXXFLAGS	= -Wall -Wextra -Werror -g -fno-omit-frame-pointer -march=native
 	LDFLAGS		=
 else
-	CXXFLAGS	= -Wall -Wextra -Werror -O3
+	CXXFLAGS	= -Wall -Wextra -Werror -O3 -march=native
 	LDFLAGS		=
 endif
 
