@@ -151,10 +151,38 @@ void initInteropAndKernel(psData& data)
 
 void cleanupCLobjects(psData& data)
 {
-	clReleaseMemObject(data.cl_vbo_mem);
-	clReleaseMemObject(data.cl_physics_mem);
-	clReleaseKernel(data.kernel);
-	clReleaseProgram(data.program);
-	clReleaseCommandQueue(data.queue);
-	clReleaseContext(data.context);
+	if (data.queue)
+	{
+		clFinish(data.queue);
+	}
+	if (data.cl_vbo_mem)
+	{
+		clReleaseMemObject(data.cl_vbo_mem);
+		data.cl_vbo_mem = nullptr;
+	}
+	if (data.cl_physics_mem)
+	{
+		clReleaseMemObject(data.cl_physics_mem);
+		data.cl_physics_mem = nullptr;
+	}
+	if (data.kernel)
+	{
+		clReleaseKernel(data.kernel);
+		data.kernel = nullptr;
+	}
+	if (data.program)
+	{
+		clReleaseProgram(data.program);
+		data.program = nullptr;
+	}
+	if (data.queue)
+	{
+		clReleaseCommandQueue(data.queue);
+		data.queue = nullptr;
+	}
+	if (data.context)
+	{
+		clReleaseContext(data.context);
+		data.context = nullptr;
+	}
 }

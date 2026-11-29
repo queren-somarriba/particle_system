@@ -12,7 +12,7 @@ ORANGE		= \033[1;33m
 RESET		= \033[0m
 
 ifeq ($(DEBUG), 1)
-	CXXFLAGS	= -Wall -Wextra -Werror -g -fno-omit-frame-pointer -march=native
+	CXXFLAGS	= -Wall -Wextra -Werror -g -fsanitize=address -fno-omit-frame-pointer -march=native
 	LDFLAGS		=
 else
 	CXXFLAGS	= -Wall -Wextra -Werror -O3 -march=native
@@ -62,6 +62,10 @@ $(NAME): $(OBJS)
 	@echo -e "$(BLUE)Linking $(NAME)...$(RESET)"
 	@$(CC) $(CXXFLAGS) $(OBJS) -o $(NAME) $(LDFLAGS) $(GLFLAGS) $(CLFLAGS)
 	@echo -e "$(GREEN)Done! Binary $(NAME) is ready.$(RESET)"
+
+test: 
+	LSAN_OPTIONS=suppressions=lsan.supp ./$(NAME) 500000
+
 
 clean:
 	@echo -e "$(ORANGE)Cleaning objects...$(RESET)"
