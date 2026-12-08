@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <GL/glx.h>
+#include <filesystem>
 #ifdef __APPLE__
 	#include <OpenGL/OpenGL.h>
 #endif
@@ -39,7 +40,7 @@ void initOpenCL(psData& data)
 		char vendor[128] = {};
 		clGetDeviceInfo(devices[i], CL_DEVICE_VENDOR, sizeof(vendor), vendor, nullptr);
 		std::string v(vendor);
-		if (v.find("AMD") != std::string::npos || v.find("ATI") != std::string::npos)// to do - check 42
+		if (v.find("AMD") != std::string::npos || v.find("ATI") != std::string::npos)
 		{
 			data.device = devices[i];
 			break;
@@ -50,7 +51,7 @@ void initOpenCL(psData& data)
 	clGetDeviceInfo(data.device, CL_DEVICE_EXTENSIONS, 0, nullptr, &ext_size);
 	std::string exts(ext_size, '\0');
 	clGetDeviceInfo(data.device, CL_DEVICE_EXTENSIONS, ext_size, (void*)exts.data(), nullptr);
-	
+
 	#ifdef __APPLE__
 	if (exts.find("cl_APPLE_gl_sharing") == std::string::npos)
 		throw std::runtime_error("cl_APPLE_gl_sharing not supported.");
@@ -58,6 +59,7 @@ void initOpenCL(psData& data)
 	if (exts.find("cl_khr_gl_sharing") == std::string::npos)
 		throw std::runtime_error("cl_khr_gl_sharing not supported.");
 	#endif
+	
 	cl_context_properties properties[7] = {};
 	int i = 0;
 
@@ -86,10 +88,12 @@ void initOpenCL(psData& data)
 	if (err != CL_SUCCESS)
 		throw std::runtime_error("clCreateContext failed: " + std::to_string(err));
 	#ifdef __APPLE__
-		data.queue = clCreateCommandQueue(data.context, data.device, 0, nullptr);
+		data.queue = clCreateCommandQueue(data.context, data.device, 0, &err);
 	#else
-		data.queue = clCreateCommandQueueWithProperties(data.context, data.device, nullptr, nullptr);
+		data.queue = clCreateCommandQueueWithProperties(data.context, data.device, nullptr, &err);
 	#endif
+	if (err != CL_SUCCESS)
+		throw std::runtime_error("clCreateCommandQueue failed: " + std::to_string(err));
 }
 
 void initInteropAndKernel(psData& data)
@@ -117,13 +121,17 @@ void initInteropAndKernel(psData& data)
 		0, data.particle_number * sizeof(GpuPhysicalParticle), 0, nullptr, nullptr);
 	clEnqueueAcquireGLObjects(data.queue, 1, &data.cl_vbo_mem, 0, nullptr, nullptr);
 	clEnqueueFillBuffer(data.queue, data.cl_vbo_mem, &zero, sizeof(float),
-		0, data.particle_number * 6 * sizeof(float), 0, nullptr, nullptr);
+		0, data.particle_number * 4 * sizeof(float), 0, nullptr, nullptr);
 	clEnqueueReleaseGLObjects(data.queue, 1, &data.cl_vbo_mem, 0, nullptr, nullptr);
 	clFinish(data.queue);
 
 	data.state.gpuState.cube = 1;
 
-	std::string source_str = loadKernelSource("./kernels/simulation.cl");
+	std::filesystem::path dirPath = getExecutableDir();
+	std::string kernelPath(dirPath);
+	kernelPath += "/kernels/simulation.cl";
+
+	std::string source_str = loadKernelSource(kernelPath.c_str());
 	size_t source_size = source_str.length();
 	const char* kernel_source = source_str.c_str();
 
@@ -147,6 +155,8 @@ void initInteropAndKernel(psData& data)
 	}
 
 	data.kernel = clCreateKernel(data.program, "update_particles", &err);
+	if (err != CL_SUCCESS)
+		throw std::runtime_error("clCreateKernel failed: " + std::to_string(err));
 }
 
 void cleanupCLobjects(psData& data)
@@ -164,6 +174,11 @@ void cleanupCLobjects(psData& data)
 	{
 		clReleaseMemObject(data.cl_physics_mem);
 		data.cl_physics_mem = nullptr;
+	}
+	if (data.cl_state_mem)
+	{
+		clReleaseMemObject(data.cl_state_mem);
+		data.cl_state_mem = nullptr;
 	}
 	if (data.kernel)
 	{

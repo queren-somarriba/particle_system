@@ -83,8 +83,15 @@ void processInput(GLFWwindow *window, psData& data)
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
-	(void)window;
+	if (width <= 0 || height <= 0)
+		return;
 	glViewport(0, 0, width, height);
+	psData* data = reinterpret_cast<psData*>(glfwGetWindowUserPointer(window));
+	if (data)
+	{
+		data->state.fbWidth = width;
+		data->state.fbHeight = height;
+	}
 }
 
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
@@ -114,11 +121,9 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
 
 	int winWidth, winHeight;
 	glfwGetWindowSize(window, &winWidth, &winHeight);
-
 	glfwGetCursorPos(window, &xpos, &ypos);
 
 	float x = 0.f, y = 0.f;
-
 	if (xpos >= 0.0 && xpos <= (double)winWidth)
 		x = (2.f * (float)xpos / (float)winWidth) - 1.f;
 	if (ypos >= 0.0 && ypos <= (double)winHeight)
@@ -126,6 +131,12 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
 
 	x = std::max(-1.0f, std::min(1.0f, x));
 	y = std::max(-1.0f, std::min(1.0f, y));
+
+	data->state.gpuState.mouse.x = x;
+	data->state.gpuState.mouse.y = y;
+	
+	if (data->state.staticGravity)
+		return;
 
 	vect4f mouseVect = vect4f(x, y, 0.f, 1.f);
 	vect4f worldPos = data->state.invWorld * mouseVect;

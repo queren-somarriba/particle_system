@@ -7,6 +7,7 @@
 #include "shader.hpp"
 #include <vector>
 #include <memory>
+#include <filesystem>
 
 #ifndef CL_TARGET_OPENCL_VERSION
 #ifdef __APPLE__
@@ -27,7 +28,7 @@
 
 // const int	WIDTH = 800;
 // const int	HEIGHT = 800;
-const float	POINT_SIZE = 2.0f;
+const float	POINT_SIZE = 1.0f;
 
 /* STRUCT */
 
@@ -56,16 +57,17 @@ struct Particle
 
 struct GpuPhysicalParticle
 {
-	vect4f	vel;
-	float	mass;
+	float	vel[3];
 	float	life;
 	float	maxLife;
-	int	alive;
 };
+static_assert(sizeof(GpuPhysicalParticle) == 20, "GpuPhysicalParticle must be 20 bytes");
 
 struct alignas(16) GpuSimulationState
 {
 	vect4f	gCenter = vect4f(0.f, 0.f, 0.f);
+	vect4f	mouse = vect4f(0.f, 0.f, 0.f);
+	float	viewProj[16];
 	float	G = 2.f;
 	float	deltaTime = 0.f;
 	float	time = 0.f;
@@ -122,3 +124,5 @@ struct psData
 };
 
 void setupGpuData(psData& data, std::vector<float> gpuVector);
+
+std::filesystem::path getExecutableDir();

@@ -1,7 +1,7 @@
 NAME		= particle_system
 CC			= c++
 
-DEBUG		= 1
+DEBUG		= 0
 
 OPENCL_ROOT	?= $(HOME)/.local/opencl
 

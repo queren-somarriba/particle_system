@@ -1,4 +1,5 @@
 #include <exception>
+#include <stdexcept>
 #include <iostream>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -15,6 +16,20 @@
 #include "renderer.hpp"
 #include "cl.hpp"
 #include <sstream>
+#include <filesystem>
+#include <unistd.h>
+
+std::filesystem::path getExecutableDir()
+{
+	char buffer[4096];
+	ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+	if (len <= 0)
+		throw std::runtime_error("Failed to resolve /proc/self/exe");
+
+	buffer[len] = '\0';
+	std::filesystem::path exePath(buffer);
+	return std::filesystem::weakly_canonical(exePath).parent_path();
+}
 
 namespace
 {
@@ -30,7 +45,7 @@ bool checkArgv(const char* argv)
 		if (endPtr == argv || *endPtr != '\0')
 			return false;
 
-		if (value <= 0 || value > 10000000)
+		if (value <= 0 || value > 20000000)
 			return false;
 
 		return true;
@@ -72,9 +87,11 @@ bool checkArgv(const char* argv)
 	{
 		data.vao.bind();
 		data.vbo = std::make_unique<VBO>(nullptr,
-			data.particle_number * 6 * sizeof(float), GL_DYNAMIC_DRAW);
-		data.vao.linkAttrib(*data.vbo, 0, 3, GL_FLOAT, 6 * sizeof(float), (void*)0);
-		data.vao.linkAttrib(*data.vbo, 1, 3, GL_FLOAT, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+			data.particle_number * 4 * sizeof(float), GL_DYNAMIC_DRAW);
+		data.vao.linkAttrib(*data.vbo, 0, 3, GL_FLOAT, 4 * sizeof(float), (void*)0);
+		data.vbo->bind();
+		glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4 * sizeof(float), (void*)(3 * sizeof(float)));
+		glEnableVertexAttribArray(1);
 		data.vao.unbind();
 		data.vbo->unbind();
 
@@ -86,7 +103,7 @@ int main(int argc, char** argv)
 {
 	if (argc != 2 || !checkArgv(argv[1]))
 	{
-		std::cerr << "Usage: ./particle_system <particle_number>" << std::endl;
+		std::cerr << "Usage: ./particle_system <particle_number> (max particles = 20.000.000)" << std::endl;
 		return 1;
 	}
 
@@ -102,21 +119,17 @@ int main(int argc, char** argv)
 		data.state.fbHeight = tmp.fbHeight;
 		
 		displayControls();
-		if (data.particle_number <= 10000000 && data.particle_number > 0)
-		{
-			setupGLObjects(data);
 
-			glfwSetWindowUserPointer(window, &data);
-			glfwSetCursorPos(window, 0.f, 0.f);
-			initOpenCL(data);
-			initInteropAndKernel(data);
+		setupGLObjects(data);
 
-			while (!glfwWindowShouldClose(window))
-				renderParticles(window, data);
-			cleanupCLobjects(data);
-		}
-		else
-			std::cout << "Try with something between 1 and 10 000 000 particles!" << std::endl;
+		glfwSetWindowUserPointer(window, &data);
+		glfwSetCursorPos(window, 0.f, 0.f);
+		initOpenCL(data);
+		initInteropAndKernel(data);
+
+		while (!glfwWindowShouldClose(window))
+			renderParticles(window, data);
+		cleanupCLobjects(data);
 
 		glfwDestroyWindow(window);
 		glfwTerminate();

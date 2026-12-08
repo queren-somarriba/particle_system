@@ -1,3 +1,4 @@
+#include <cstring>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <iostream>
@@ -7,9 +8,10 @@
 #include "InputHandler.hpp"	
 #include "cl.hpp"
 
+
 GLFWwindow* initWindow(AppState& state)
 {
-	#if defined(__linux__) && !defined(WAYLAND_DISPLAY)
+	#ifdef __linux__
 		glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
 	#endif
 	if (!glfwInit())
@@ -21,7 +23,6 @@ GLFWwindow* initWindow(AppState& state)
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-	glfwWindowHint(GLFW_SAMPLES, 4);
 
 	GLFWwindow* window = glfwCreateWindow(1920, 1080, "Particle_System", NULL, NULL);
 	if (window == NULL)
@@ -52,8 +53,6 @@ GLFWwindow* initWindow(AppState& state)
 	glfwSetCursorPosCallback(window, cursor_position_callback);
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN); 
 	
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glPointSize(POINT_SIZE);
 
 	return window;	
@@ -93,15 +92,17 @@ namespace
 		mat4f proj = mat4f::perspective(state.camera.zoom * (float)M_PI / 180.0f, (float)state.fbWidth/state.fbHeight, 0.1f);
 		mat4f world = proj * view;
 		state.invWorld = world.inverse();
+		state.gpuState.mouse.z = (float)state.fbWidth / (float)state.fbHeight;
+		std::memcpy(state.gpuState.viewProj, &world[0][0], sizeof(float) * 16);
 	}
 
 	void setUniformVal(psData& data)
 	{
 		mat4f view = data.state.camera.GetViewMatrix();
 		mat4f proj = mat4f::perspective(data.state.camera.zoom * (float)M_PI / 180.0f, (float)data.state.fbWidth/data.state.fbHeight, 0.1f);	
+		mat4f viewProj = proj * view;
 		data.shader->use();
-		data.shader->setMat4("proj", proj);
-		data.shader->setMat4("view", view);
+		data.shader->setMat4("viewProj", viewProj);
 	}
 }
 
@@ -134,7 +135,7 @@ void renderParticles(GLFWwindow* window, psData& data)
 	clFinish(data.queue);
 
 	glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glClear(GL_COLOR_BUFFER_BIT);
 
 	setUniformVal(data); 	
 

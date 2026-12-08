@@ -1,7 +1,9 @@
 #include "shader.hpp"
 #include "mat4f.hpp"
+#include "particle_system.hpp"
 #include <fstream>
 #include <sstream>
+#include <filesystem>
 
 
 Shader::Shader(const char* vertexPath, const char* fragmentPath)
@@ -11,11 +13,19 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath)
 
 	vShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
 	fShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+	std::filesystem::path sourceDir = getExecutableDir();
+
+	std::string vPath(sourceDir);
+	vPath += "/";
+	vPath += vertexPath;
+	std::string fPath(sourceDir);
+	fPath += "/";
+	fPath += fragmentPath;
 
 	try
 	{
-		vShaderFile.open(vertexPath);
-		fShaderFile.open(fragmentPath);
+		vShaderFile.open(vPath);
+		fShaderFile.open(fPath);
 
 		std::stringstream vShaderStream, fShaderStream;
 
@@ -30,7 +40,7 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath)
 	}
 	catch(std::ifstream::failure const& e)
 	{
-		std::cerr << "ERROR::SHADER::FILE_NOT_SUCCESFULLY_READ" << e.what() << "\n";
+		std::cerr << "ERROR::SHADER::FILE_NOT_SUCCESFULLY_READ::" << e.what() << "\n";
 	}
 	
 	const char* vShaderCode = vertexCode.c_str();

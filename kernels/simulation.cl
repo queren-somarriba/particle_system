@@ -8,6 +8,8 @@
 typedef struct
 {
 	float4	gCenter;
+	float4	mouse;
+	float	viewProj[16];
 	float	G;
 	float	deltaTime;
 	float	time;
@@ -29,6 +31,13 @@ typedef struct
 	float	maxLife;
 	int		alive;
 } __attribute__ ((aligned (16))) GpuPhysicalParticle;
+
+typedef struct
+{
+	float	vx, vy, vz;
+	float	life;
+	float	maxLife;
+} PackedParticle;
 
 
 /*********** FUNCTIONS ***********/
@@ -52,6 +61,24 @@ inline float hash(unsigned int n)
 	n = (n << 13) ^ n;
 	n = n * (n * n * 15731u + 789221u) + 1376312589u;
 	return 1.f - (float)(n & 0x7fffffffu) / 1073741824.f;
+}
+
+inline float screenDistToCursor(float3 pos, __constant GpuSimulationState* state)
+{
+	float x = state->viewProj[0] * pos.x + state->viewProj[4] * pos.y
+			+ state->viewProj[8] * pos.z + state->viewProj[12];
+	float y = state->viewProj[1] * pos.x + state->viewProj[5] * pos.y
+			+ state->viewProj[9] * pos.z + state->viewProj[13];
+	float w = state->viewProj[3] * pos.x + state->viewProj[7] * pos.y
+			+ state->viewProj[11] * pos.z + state->viewProj[15];
+
+	if (w <= 1e-5f)
+		return 1000.f;
+	
+	float2 d = (float2)(x / w, y / w) - state->mouse.xy;
+	d.x *= state->mouse.z;
+	
+	return length(d);
 }
 
 // Turbulence
@@ -165,7 +192,6 @@ inline 	void emitOne(__private float3* pos,
 	float time = state->time;
 	unsigned int seed = id + (unsigned int)(time * 1000.0f);
 	*pos = state->gCenter.xyz;
-	//velmin + randf() * (velmax - velmin)
 	physics->vel.xyz = (float3)(
 		-0.05f + extract_random(&seed) * (0.05f - -0.05f),
 		0.2f + extract_random(&seed) * (0.8f - 0.2f),
@@ -216,8 +242,9 @@ inline void PhysicUpdate(__private float3* pos,
 	vel *= dampling;
 
 	float t = life / maxLife;
-	float center_dist = 1.0f - gDist / (gDist + 1.0f);
-	center_dist = center_dist * center_dist * center_dist;
+	float cursorDist = screenDistToCursor(*pos, state);
+	float center_dist = 1.0f - cursorDist / (cursorDist + 1.0f);
+	center_dist = center_dist * center_dist;
 	
 	color->x = t + center_dist;
 	color->y = 0.0f + center_dist;
@@ -241,18 +268,46 @@ inline void computeSpeedColor(__private float3* color, float3 vel)
 	*color = mix(color_slow, color_fast, t);
 }
 
+inline GpuPhysicalParticle loadParticle(__global PackedParticle* physics, int id)
+{
+	PackedParticle p = physics[id];
+	GpuPhysicalParticle out;
+	out.vel = (float4)(p.vx, p.vy, p.vz, 0.f);
+	out.mass = 1.f;
+	out.life = p.life;
+	out.maxLife = p.maxLife;
+	out.alive = (p.life > 0.f);
+	return out;
+}
+
+inline void storeParticle(__global PackedParticle* physics, int id, GpuPhysicalParticle p)
+{
+	PackedParticle out;
+	out.vx = p.vel.x;
+	out.vy = p.vel.y;
+	out.vz = p.vel.z;
+	out.life = p.life;
+	out.maxLife = p.maxLife;
+	physics[id] = out;
+}
+
+inline uchar4 packColor(float3 c)
+{
+	return convert_uchar4_sat_rte((float4)(c * 255.f, 255.f));
+}
+
 /*********** KERNEL ***********/
 
 __kernel void update_particles(__global float* vbo_data, 
-								__global GpuPhysicalParticle* physics,
+								__global PackedParticle* physics,
 									__constant GpuSimulationState* state)
 {
 	int id = get_global_id(0);
 
-	int vbo_index = id * 6;
+	int vbo_index = id * 4;
 	float3 pos = (float3)(vbo_data[vbo_index], vbo_data[vbo_index + 1], vbo_data[vbo_index + 2]);
-	float3 color = (float3)(vbo_data[vbo_index + 3], vbo_data[vbo_index + 4], vbo_data[vbo_index + 5]);
-	GpuPhysicalParticle physic = physics[id];
+	float3 color = (float3)(0.f, 0.f, 0.f);
+	GpuPhysicalParticle physic = loadParticle(physics, id);
 
 	if (state->cube == 1)
 		initCube(&pos, &color, &physic, state, id);
@@ -273,13 +328,13 @@ __kernel void update_particles(__global float* vbo_data,
 		physic.life -= state->deltaTime;
 	if (physic.life <= 0.f)
 	{
-		physics[id].alive = 0;
+		physics[id].life = 0.f;
 		vbo_data[vbo_index] = 99999.f;
 		return;
 	}
 
 	PhysicUpdate(&pos, &color, &physic, state);
-	physics[id] = physic;
+	storeParticle(physics, id, physic);
 
 	float3 speedCol = color;
 	computeSpeedColor(&speedCol, physic.vel.xyz);
@@ -288,7 +343,5 @@ __kernel void update_particles(__global float* vbo_data,
 	vbo_data[vbo_index + 0] = pos.x;
 	vbo_data[vbo_index + 1] = pos.y;
 	vbo_data[vbo_index + 2] = pos.z;
-	vbo_data[vbo_index + 3] = color.x;
-	vbo_data[vbo_index + 4] = color.y;
-	vbo_data[vbo_index + 5] = color.z;
+	((__global uchar4*)vbo_data)[vbo_index + 3] = packColor(color);
 }
